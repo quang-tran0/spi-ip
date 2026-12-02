@@ -1,0 +1,115 @@
+\chapter{Interface}
+\label{ch:interface}
+
+\Cref{fig:pinout} shows the ports of the SPI IP; they are described in
+\cref{tab:ports}.
+
+\begin{figure}[htbp]
+  \centering
+  \input{figures/pinout}
+  \caption{SPI IP ports}
+  \label{fig:pinout}
+\end{figure}
+
+\section{Parameters}
+The IP has two design parameters (\cref{tab:params}). They are set once when
+the IP is integrated into a system and are fixed in hardware afterwards.
+Software cannot read or change them; it must know the values used for the
+chip it runs on.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Design parameters}\label{tab:params}
+  \begin{tabularx}{\textwidth}{@{}l c c X@{}}
+    \toprule
+    \textbf{Parameter} & \textbf{Default} & \textbf{Range} & \textbf{Description} \\
+    \midrule
+    \texttt{FIFO\_DEPTH} & 8 & 2, 4, 8, \ldots, 256 &
+      Number of frames each FIFO (TX and RX) can hold. \\
+    \texttt{NUM\_SS}     & 4 & 1--8 &
+      Number of slave-select outputs, i.e.\ the maximum number of SPI
+      slaves that can be connected. \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\begin{description}[style=nextline, leftmargin=1.5em, itemsep=2pt]
+  \item[\texttt{FIFO\_DEPTH}] A deeper FIFO lets software queue more frames
+    at once and service the IP less often, at the cost of area. The value
+    must be a power of two.
+  \item[\texttt{NUM\_SS}] Sets the width of \sig{ss\_n\_o} and the number of
+    implemented bits in \reg{SS}.\field{SEL}. For example, a system with one
+    SPI flash uses 1; a system with four sensors uses 4.
+\end{description}
+
+\subsection*{Effect of \texttt{FIFO\_DEPTH} on register fields}
+\texttt{FIFO\_DEPTH} determines how many bits are implemented in the FIFO
+threshold and level fields. In this document $\texttt{FAW} =
+\log_2(\texttt{FIFO\_DEPTH})$ denotes that number of bits.
+
+\begin{itemize}[noitemsep]
+  \item Threshold fields \reg{FTL}.\field{TFT} and \reg{FTL}.\field{RFT} hold
+        values $0 \ldots \texttt{FIFO\_DEPTH}-1$ and are \texttt{FAW} bits
+        wide.
+  \item Level fields \reg{FLR}.\field{TXFL} and \reg{FLR}.\field{RXFL} hold
+        values $0 \ldots \texttt{FIFO\_DEPTH}$ (empty to full). One extra
+        value means one extra bit: they are $\texttt{FAW}+1$ bits wide.
+\end{itemize}
+
+The fields always occupy the same bit positions in the register (8 bits for
+thresholds, 9 bits for levels, enough for \texttt{FIFO\_DEPTH} = 256);
+unimplemented upper bits read as 0. \Cref{tab:faw} gives examples.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Implemented FIFO field widths}\label{tab:faw}
+  \begin{tabular}{@{}c c l l@{}}
+    \toprule
+    \texttt{FIFO\_DEPTH} & \texttt{FAW} & \textbf{Threshold fields} & \textbf{Level fields} \\
+    \midrule
+    4   & 2 & 2 bits, 0--3   & 3 bits, 0--4 \\
+    8   & 3 & 3 bits, 0--7   & 4 bits, 0--8 \\
+    16  & 4 & 4 bits, 0--15  & 5 bits, 0--16 \\
+    256 & 8 & 8 bits, 0--255 & 9 bits, 0--256 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\section{Signal Description}
+\Cref{tab:ports} lists all ports. All inputs are sampled and all outputs are
+driven on the rising edge of \sig{pclk}.
+
+\newcommand{\grp}[1]{\rowcolor{gray!12}\multicolumn{4}{l}{\textbf{#1}} \\}
+\begin{table}[htbp]
+  \centering
+  \caption{Port list}\label{tab:ports}
+  \renewcommand{\arraystretch}{1.15}
+  \begin{tabularx}{\textwidth}{l c c >{\raggedright\arraybackslash}X}
+    \toprule
+    \textbf{Signal} & \textbf{Direction} & \textbf{Width} & \textbf{Description} \\
+    \midrule
+    \grp{Clock and reset}
+    \sig{pclk}     & in  & 1  & Clock for all logic in the IP. \\
+    \sig{presetn}  & in  & 1  & Reset, active low. Asserted asynchronously,
+                                released synchronously to \sig{pclk}. \\
+    \grp{APB bus}
+    \sig{psel}     & in  & 1  & Selects the IP for an APB transfer. \\
+    \sig{penable}  & in  & 1  & Marks the access phase of a transfer. \\
+    \sig{pwrite}   & in  & 1  & Transfer direction: 1 = write, 0 = read. \\
+    \sig{paddr}    & in  & 8  & Byte address; bits [1:0] are ignored. \\
+    \sig{pwdata}   & in  & 32 & Write data. \\
+    \sig{prdata}   & out & 32 & Read data; 0 for writes and errors. \\
+    \sig{pready}   & out & 1  & Tied to 1: no wait states. \\
+    \sig{pslverr}  & out & 1  & Error response for an unmapped address. \\
+    \grp{SPI}
+    \sig{sclk\_o}  & out & 1  & Serial clock; idles at \reg{CTRL}.\field{CPOL}. \\
+    \sig{mosi\_o}  & out & 1  & Serial data to the slave; low when idle. \\
+    \sig{miso\_i}  & in  & 1  & Serial data from the slave; unused in loopback. \\
+    \sig{ss\_n\_o} & out & \texttt{NUM\_SS} & Slave selects, active low; all high
+                                after reset. \\
+    \grp{Interrupt}
+    \sig{intr\_o}  & out & 1  & Interrupt request, active high, level
+                                sensitive. \\
+    \bottomrule
+  \end{tabularx}
+\end{table}

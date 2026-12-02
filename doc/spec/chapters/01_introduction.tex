@@ -1,0 +1,134 @@
+\chapter{Introduction}
+\label{ch:intro}
+
+\section{Overview}
+The \ipname{} IP is a simplified SPI master controller with an AMBA APB slave
+interface. It is derived conceptually from a full-featured synchronous serial
+interface controller, reduced to the registers and features needed for typical
+SPI flash, sensor and display communication.
+
+\Cref{fig:block-diagram} shows the top-level structure. The APB slave
+interface decodes register accesses into the register file. Writes to the data
+register push frames into the TX FIFO; the shift engine pops them, serialises
+them on \sig{mosi\_o} using the clock strobes from the SCLK generator, and
+pushes the frames captured on \sig{miso\_i} into the RX FIFO, where software
+reads them back through the same data register. The interrupt logic combines
+FIFO and error status into a single \sig{intr\_o} output.
+
+\begin{figure}[htbp]
+  \centering
+  \input{figures/block_diagram}
+  \caption{SPI IP top-level block diagram}
+  \label{fig:block-diagram}
+\end{figure}
+
+\section{Features}
+\subsection*{Host interface}
+\begin{itemize}[noitemsep]
+  \item AMBA 3 APB slave, 32-bit data bus, 8-bit address.
+  \item Every access completes in two cycles (\sig{pready} always high).
+  \item Error response (\sig{pslverr}) for accesses to unmapped addresses.
+  \item 12 registers (\cref{tab:regmap}).
+\end{itemize}
+
+\subsection*{SPI protocol}
+\begin{itemize}[noitemsep]
+  \item Master only, Motorola SPI frame format, full-duplex.
+  \item All four SPI modes (0--3), selected by \reg{CTRL}.\field{CPOL} and
+        \reg{CTRL}.\field{CPHA}.
+  \item Frame size programmable from 4 to 16 bits.
+  \item MSB-first (default) or LSB-first bit order.
+  \item Back-to-back frames with a continuous SCLK while the TX FIFO holds
+        data.
+\end{itemize}
+
+\subsection*{Serial clock}
+\begin{itemize}[noitemsep]
+  \item SCLK derived from \sig{pclk} by a 16-bit divider:
+        $f_{sclk} = f_{pclk} / (2 \times (\field{DIV}+1))$.
+  \item Range from $f_{pclk}/2$ down to $f_{pclk}/131072$
+        (50\,MHz to 763\,Hz at $f_{pclk} = 100$\,MHz).
+\end{itemize}
+
+\subsection*{FIFOs}
+\begin{itemize}[noitemsep]
+  \item Separate TX and RX FIFOs, 16 bits wide.
+  \item Depth set by parameter \texttt{FIFO\_DEPTH}: power of two from 2 to
+        256, default 8.
+  \item Fill levels readable in \reg{FLR}; programmable thresholds in
+        \reg{FTL}.
+  \item TX FIFO can be pre-filled while the controller is disabled.
+\end{itemize}
+
+\subsection*{Slave select}
+\begin{itemize}[noitemsep]
+  \item 1 to 8 active-low outputs, set by parameter \texttt{NUM\_SS}
+        (default 4).
+  \item Automatic mode: asserted for the whole burst, released after the last
+        frame.
+  \item Manual mode: driven directly by software through \reg{SS}, so a
+        command can span any number of frames.
+\end{itemize}
+
+\subsection*{Operating modes}
+\begin{itemize}[noitemsep]
+  \item Transmit-only: received data is discarded, so the RX FIFO cannot
+        overflow during long writes.
+  \item Loopback: MOSI is connected internally to the receiver for self-test
+        without an external slave.
+\end{itemize}
+
+\subsection*{Interrupts}
+\begin{itemize}[noitemsep]
+  \item Five sources: TX FIFO at or below threshold, RX FIFO above threshold,
+        TX overflow, RX overflow, RX underflow.
+  \item Each source can be masked individually; raw and masked status are
+        both readable.
+  \item One active-high, level-sensitive output \sig{intr\_o}.
+\end{itemize}
+
+\subsection*{Implementation}
+\begin{itemize}[noitemsep]
+  \item Single clock domain (\sig{pclk}), no clock-domain crossings.
+  \item Asynchronous active-low reset (\sig{presetn}).
+  \item Synthesizable SystemVerilog, technology independent.
+\end{itemize}
+
+\section{Conventions}
+\begin{tabularx}{\textwidth}{@{}l X@{}}
+  \toprule
+  \textbf{Notation} & \textbf{Meaning} \\
+  \midrule
+  \sig{signal\_name}   & Port or internal signal. Suffix \sig{\_o} output,
+                         \sig{\_i} input, \sig{\_n} active low. \\
+  \reg{REG}            & Register. \reg{REG}.\field{FIELD} is a bit-field of it. \\
+  \hex{1F}             & Hexadecimal value. \\
+  \Th                  & One SCLK half-period, $(\field{DIV}+1)$ \sig{pclk} cycles. \\
+  $N$                  & Frame size in bits, $\reg{CTRL}.\field{DFS}+1$. \\
+  RW                   & Read / write. \\
+  RO                   & Read only; writes are ignored. \\
+  WO                   & Write only; reads return 0. \\
+  W1C                  & Write 1 to clear; writing 0 has no effect. \\
+  \bottomrule
+\end{tabularx}
+
+\section{Acronyms}
+\begin{tabularx}{\textwidth}{@{}l X@{}}
+  \toprule
+  \textbf{Term} & \textbf{Description} \\
+  \midrule
+  APB  & Advanced Peripheral Bus (AMBA) \\
+  CPHA & Clock Phase \\
+  CPOL & Clock Polarity \\
+  DFS  & Data Frame Size \\
+  FIFO & First-In First-Out buffer \\
+  FSM  & Finite State Machine \\
+  LSB / MSB & Least / Most Significant Bit \\
+  MISO & Master In, Slave Out \\
+  MOSI & Master Out, Slave In \\
+  RAL  & UVM Register Abstraction Layer \\
+  SCLK & Serial Clock \\
+  SPI  & Serial Peripheral Interface \\
+  SS   & Slave Select (active low) \\
+  \bottomrule
+\end{tabularx}

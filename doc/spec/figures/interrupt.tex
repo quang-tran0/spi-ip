@@ -1,0 +1,26 @@
+% =============================================================================
+%  Interrupt logic
+% =============================================================================
+\begin{tikzpicture}[>={Latex[length=2mm]}, thick, font=\small,
+    reg/.style={draw, fill=blue!6, minimum width=1.6cm, align=center}]
+  \node[reg, minimum height=3.0cm] (risr) at (0,0)    {RISR};
+  \node[reg, minimum height=0.9cm] (imr)  at (0,-2.4) {IMR};
+
+  \foreach \s [count=\i] in {TXE,TXO,RXU,RXO,RXF} {
+    \pgfmathsetmacro{\y}{1.65-0.55*\i}
+    \draw[->] (-2.2,\y) node[left, font=\scriptsize] {\s} -- (risr.west |- 0,\y);
+  }
+
+  \node[and gate US, draw, fill=white, logic gate inputs=nn, minimum height=1.1cm]
+       (and) at (2.8,-1.0) {};
+  \draw[->] (risr.east) -- ++(0.6,0) |- (and.input 1);
+  \draw[->] (imr.east)  -- ++(0.6,0) |- (and.input 2);
+
+  \node[reg, minimum height=0.9cm] (isr) at (5.0,-1.0) {ISR};
+  \draw[->] (and.output) -- (isr.west);
+
+  \node[or gate US, draw, fill=white, logic gate inputs=nnn, minimum height=1.1cm]
+       (or) at (7.2,-1.0) {};
+  \draw[->] (isr.east) -- node[above, font=\scriptsize] {5} (or.input 2);
+  \draw[->] (or.output) -- ++(1.0,0) node[right, font=\scriptsize\ttfamily] {intr\_o};
+\end{tikzpicture}

@@ -1,0 +1,16 @@
+% =============================================================================
+%  Back-to-back burst: two 4-bit frames (A, B), CPOL=0, CPHA=0, auto SS.
+%  Th = 2 units. Frame A = [2,18], frame B = [18,34], hold = [34,36].
+% =============================================================================
+\begin{tikztimingtable}[spitiming]
+  \sig{TX FIFO level} & 2D{\scriptsize 2} 16D{\scriptsize 1} 22D{\scriptsize 0} \\
+  \sig{ss\_n\_o}      & 2H 34L 4H \\
+  \sig{sclk\_o}       & 4L 3{2H 2L} 2H 2L 3{2H 2L} 2H 6L \\
+  \sig{mosi\_o}       & 2L 4D{\scriptsize A3} 4D{\scriptsize A2} 4D{\scriptsize A1} 4D{\scriptsize A0}
+                        4D{\scriptsize B3} 4D{\scriptsize B2} 4D{\scriptsize B1} 6D{\scriptsize B0} 4L \\
+  \sig{miso\_i}       & 2Z 4D{\scriptsize a3} 4D{\scriptsize a2} 4D{\scriptsize a1} 4D{\scriptsize a0}
+                        4D{\scriptsize b3} 4D{\scriptsize b2} 4D{\scriptsize b1} 6D{\scriptsize b0} 4Z \\
+  \sig{STATUS.BUSY}   & 2L 34H 4L \\
+  \extracode
+  \vertlines[gray!60, densely dotted]{2,18,34,36}
+\end{tikztimingtable}

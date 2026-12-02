@@ -1,0 +1,322 @@
+\chapter{Functional Description}
+\label{ch:functional}
+
+\section{Sub-blocks}
+The IP consists of the sub-blocks shown in \cref{fig:block-diagram}:
+
+\begin{description}[style=nextline, leftmargin=1.5em, itemsep=2pt]
+  \item[APB Slave Interface] Decodes APB transfers into register read / write
+    strobes. Always completes a transfer in two cycles (no wait states) and
+    flags unmapped addresses with \sig{pslverr}.
+  \item[Register File] Holds the configuration registers, generates the FIFO
+    push / pop strobes for accesses to \reg{DR}, and collects status and raw
+    interrupt flags (\cref{ch:registers}).
+  \item[TX FIFO / RX FIFO] Synchronous FIFOs, 16 bits wide and
+    \texttt{FIFO\_DEPTH} entries deep (\cref{sec:fifo}).
+  \item[SCLK Generator] Baud-rate counter that produces one strobe per SCLK
+    half-period (\cref{sec:sclk}).
+  \item[Shift Engine] State machine and shift registers that run SPI frames:
+    drives \sig{sclk\_o}, \sig{mosi\_o} and \sig{ss\_n\_o}, samples
+    \sig{miso\_i} (\cref{sec:frame,sec:xfer}).
+  \item[Interrupt Logic] Masks the raw interrupt flags and drives
+    \sig{intr\_o} (\cref{sec:irq}).
+\end{description}
+
+\section{Clocking and Reset}
+The design has a single clock, \sig{pclk}. \sig{sclk\_o} is generated as a
+register output in the \sig{pclk} domain and \sig{miso\_i} is sampled with
+\sig{pclk}, so there is no clock-domain crossing inside the IP. \sig{miso\_i}
+is used directly and must satisfy setup / hold relative to \sig{pclk}; at
+high SCLK rates the board-level round-trip delay (\sig{sclk\_o} to
+\sig{miso\_i}) must be shorter than one \Th{} minus the \sig{pclk} setup time.
+
+\sig{presetn} is an asynchronous, active-low reset. While it is asserted all
+registers take their reset values (\cref{tab:regmap}), both FIFOs are empty,
+\sig{ss\_n\_o} is all ones, \sig{sclk\_o} and \sig{mosi\_o} are low and
+\sig{intr\_o} is low.
+
+\section{APB Interface}
+\label{sec:apb}
+The IP is an AMBA 3 APB completer. Every transfer takes exactly two
+\sig{pclk} cycles (setup and access phase) because \sig{pready} is tied high.
+\Cref{fig:apb} shows a write to address A0 followed by a read from A1.
+
+\begin{figure}[htbp]
+  \centering
+  \input{figures/apb_timing}
+  \caption{APB write and read transfers}
+  \label{fig:apb}
+\end{figure}
+
+\begin{itemize}[noitemsep]
+  \item The register write takes effect at the end of the access phase
+        (rising \sig{pclk} edge with \sig{psel}, \sig{penable} and \sig{pwrite}
+        high).
+  \item Read data is driven on \sig{prdata} during the access phase. A read of
+        \reg{DR} pops the RX FIFO at the end of the access phase.
+  \item \sig{pslverr} is asserted during the access phase when the word offset
+        \sig{paddr}[7:2] does not map to a register (offset $\geq$ \hex{30}).
+        Such writes are ignored and reads return 0.
+  \item Writes to read-only registers and reserved bits are ignored without
+        error. Reserved bits read as 0.
+\end{itemize}
+
+\section{SCLK Generation}
+\label{sec:sclk}
+The SCLK generator contains a 16-bit counter that counts from 0 to
+\reg{BAUD}.\field{DIV} and wraps. Each wrap produces a one-cycle strobe that
+marks the end of one SCLK half-period. The shift engine toggles
+\sig{sclk\_o} on these strobes, therefore
+\[
+  \Th = (\field{DIV}+1)\cdot T_{pclk}, \qquad
+  f_{sclk} = \frac{f_{pclk}}{2\,(\field{DIV}+1)} .
+\]
+The counter is held at 0 while the shift engine is idle, so every transfer
+starts with a full half-period. \Cref{fig:sclk} shows $\field{DIV}=2$: each
+half-period is three \sig{pclk} cycles and SCLK runs at $f_{pclk}/6$.
+
+\begin{figure}[htbp]
+  \centering
+  \input{figures/sclk_gen}
+  \caption{SCLK generation with \reg{BAUD}.\field{DIV} = 2}
+  \label{fig:sclk}
+\end{figure}
+
+\begin{table}[htbp]
+  \centering
+  \caption{Example SCLK frequencies for $f_{pclk} = 100$\,MHz}\label{tab:baud}
+  \begin{tabular}{@{}r r r@{}}
+    \toprule
+    \field{DIV} & \Th{} (pclk cycles) & $f_{sclk}$ \\
+    \midrule
+    0     & 1     & 50 MHz \\
+    1     & 2     & 25 MHz \\
+    4     & 5     & 10 MHz \\
+    49    & 50    & 1 MHz \\
+    65535 & 65536 & 763 Hz \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\section{SPI Frame Format}
+\label{sec:frame}
+A frame transfers $N = \reg{CTRL}.\field{DFS}+1$ bits in each direction.
+\field{DFS} values 0--2 are reserved and behave as \field{DFS} = 3 (4-bit
+frames). By default the most significant bit is sent and received first;
+setting \reg{CTRL}.\field{LSBF} reverses the order on both \sig{mosi\_o} and
+\sig{miso\_i}. TX data is taken from bits $[N-1:0]$ of the FIFO entry; RX data
+is right-aligned and zero-extended.
+
+A frame always lasts $2N$ half-periods. SCLK toggles at the end of every
+half-period, so there are exactly $2N$ edges; the first edge occurs one \Th{}
+after the frame starts. \field{CPOL} selects the idle level of SCLK and
+\field{CPHA} selects which edges sample and which edges launch data
+(\cref{tab:spi-modes}).
+
+\begin{table}[htbp]
+  \centering
+  \caption{SPI modes}\label{tab:spi-modes}
+  \begin{tabular}{@{}c c c l l@{}}
+    \toprule
+    \textbf{Mode} & \textbf{CPOL} & \textbf{CPHA} & \textbf{Sample edge} & \textbf{Launch edge} \\
+    \midrule
+    0 & 0 & 0 & rising (leading)   & falling (trailing) \\
+    1 & 0 & 1 & falling (trailing) & rising (leading) \\
+    2 & 1 & 0 & falling (leading)  & rising (trailing) \\
+    3 & 1 & 1 & rising (trailing)  & falling (leading) \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\subsection{CPHA = 0}
+The first bit is placed on \sig{mosi\_o} when the frame starts, one \Th{}
+before the first SCLK edge. Data is sampled on the leading (odd) edges and
+the next bit is launched on the trailing (even) edges. The slave must likewise
+present its first bit as soon as it is selected. \Cref{fig:cpha0} shows an
+8-bit MSB-first frame; dotted lines mark the sampling edges, bit numbers refer
+to the frame data.
+
+\begin{figure}[htbp]
+  \centering
+  \input{figures/spi_cpha0}
+  \caption{SPI frame, CPHA = 0, $N = 8$}
+  \label{fig:cpha0}
+\end{figure}
+
+\subsection{CPHA = 1}
+Data is launched on the leading (odd) edges and sampled on the trailing (even)
+edges. \sig{mosi\_o} therefore changes for the first time at the first SCLK
+edge, as shown in \cref{fig:cpha1}.
+
+\begin{figure}[htbp]
+  \centering
+  \input{figures/spi_cpha1}
+  \caption{SPI frame, CPHA = 1, $N = 8$}
+  \label{fig:cpha1}
+\end{figure}
+
+In both phases the received frame is complete at the last sampling edge and is
+pushed into the RX FIFO in the following \sig{pclk} cycle.
+
+\section{Transfer Control}
+\label{sec:xfer}
+
+\subsection{Shift Engine State Machine}
+The shift engine is controlled by the state machine in \cref{fig:fsm}.
+\Cref{tab:fsm} lists the transitions.
+
+\begin{figure}[htbp]
+  \centering
+  \input{figures/fsm}
+  \caption{Shift engine state machine}
+  \label{fig:fsm}
+\end{figure}
+
+\begin{table}[htbp]
+  \centering
+  \caption{Shift engine states and transitions}\label{tab:fsm}
+  \begin{tabularx}{\textwidth}{@{}l l X@{}}
+    \toprule
+    \textbf{State} & \textbf{Exit} & \textbf{Description} \\
+    \midrule
+    IDLE   & start &
+      Nothing to send. SCLK at \field{CPOL}, \sig{mosi\_o} low, slave selects
+      released (automatic mode). Goes to ACTIVE when \reg{ENABLE}.\field{EN}
+      = 1 and the TX FIFO is not empty; the first entry is popped. \\
+    ACTIVE & next / done &
+      Runs one frame of $2N$ half-periods. At the end of the frame, if the TX
+      FIFO is not empty (\emph{next}) the next entry is popped and a new frame
+      starts immediately; otherwise (\emph{done}) go to HOLD. \\
+    HOLD   & \Th &
+      SCLK idle, slave selects still asserted for one \Th{} to give the slave
+      hold time after the last edge. \\
+    TURN   & \Th &
+      Slave selects released for at least one \Th{} before the next transfer
+      may start. \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+Clearing \reg{ENABLE}.\field{EN} forces the state machine to IDLE from any
+state in the next cycle (\cref{sec:enable}).
+
+\reg{STATUS}.\field{BUSY} is 1 whenever the state machine is not in IDLE.
+
+\subsection{Back-to-back Frames}
+Frames that are already in the TX FIFO when the current frame ends are sent
+without any gap: the SCLK rhythm continues and the slave select stays
+asserted. To keep a multi-frame command (for example, flash opcode + address +
+data) under one slave select in automatic mode, software must keep the TX FIFO
+from running empty, typically by pre-filling it before setting
+\reg{ENABLE}.\field{EN}. Otherwise use manual slave select.
+
+\Cref{fig:burst} shows two 4-bit frames A and B sent back-to-back
+(mode 0). Vertical lines mark the start of frame A, the start of frame B, the
+end of frame B and the end of the hold period.
+
+\begin{figure}[htbp]
+  \centering
+  \input{figures/burst}
+  \caption{Burst of two back-to-back frames, $N = 4$, mode 0}
+  \label{fig:burst}
+\end{figure}
+
+\subsection{Slave Select Control}
+\label{sec:ss}
+\reg{SS}.\field{SEL} selects which slave-select outputs are used; any number
+of bits may be set. If \field{SEL} is 0 the transfer still runs but no slave is
+selected.
+
+\begin{description}[style=nextline, leftmargin=1.5em]
+  \item[Automatic mode (\reg{CTRL}.\field{ASS} = 1, reset default)]
+    \sig{ss\_n\_o}[i] = 0 while \field{SEL}[i] = 1 and the state machine is
+    in ACTIVE or HOLD, as in \cref{fig:burst}.
+  \item[Manual mode (\reg{CTRL}.\field{ASS} = 0)]
+    \sig{ss\_n\_o}[i] = $\overline{\field{SEL}[i] \wedge \field{EN}}$.
+    Software asserts and releases the slave select directly by writing
+    \reg{SS}, independent of the FIFO level. Software must wait for
+    \reg{STATUS}.\field{BUSY} = 0 before releasing it.
+\end{description}
+
+\subsection{Transmit-only Mode}
+When \reg{CTRL}.\field{TMOD} = 1 the received frames are discarded instead of
+being pushed into the RX FIFO, so the RX FIFO cannot overflow during long
+writes. Frames are still clocked out exactly as in full-duplex mode.
+
+\subsection{Loopback Mode}
+When \reg{CTRL}.\field{LOOP} = 1, the receive shifter takes its input from
+\sig{mosi\_o} instead of \sig{miso\_i}. Each received frame equals the
+transmitted frame. The SPI outputs keep toggling normally, so loopback should
+be used with \reg{SS}.\field{SEL} = 0 if slaves are connected.
+
+\section{FIFOs}
+\label{sec:fifo}
+Both FIFOs are 16 bits wide and \texttt{FIFO\_DEPTH} entries deep. Their
+current fill levels are visible in \reg{FLR}; full / empty flags are in
+\reg{STATUS}.
+
+\begin{description}[style=nextline, leftmargin=1.5em]
+  \item[TX FIFO] Written by APB writes to \reg{DR}; read by the shift engine at
+    the start of each frame. A write when the FIFO is full is discarded and
+    sets the \field{TXO} raw interrupt.
+  \item[RX FIFO] Written by the shift engine at the end of each frame; read by
+    APB reads of \reg{DR}. A frame received while the FIFO is full is discarded
+    and sets \field{RXO}. A read when the FIFO is empty returns 0 and sets
+    \field{RXU}.
+\end{description}
+
+Thresholds in \reg{FTL} control the level interrupts:
+\field{TXE} is set while TX level $\leq$ \field{TFT}, and \field{RXF} is set
+while RX level $\geq$ \field{RFT} + 1. Writing \reg{ENABLE}.\field{EN} = 0
+empties both FIFOs.
+
+\section{Interrupts}
+\label{sec:irq}
+\Cref{tab:irq} lists the interrupt sources. Their raw state is visible in
+\reg{RISR}. \reg{ISR} = \reg{RISR} AND \reg{IMR}, and \sig{intr\_o} is the OR
+of all \reg{ISR} bits (\cref{fig:irq}). After reset all interrupts are
+masked.
+
+\begin{figure}[htbp]
+  \centering
+  \input{figures/interrupt}
+  \caption{Interrupt logic}
+  \label{fig:irq}
+\end{figure}
+
+\begin{table}[htbp]
+  \centering
+  \caption{Interrupt sources}\label{tab:irq}
+  \begin{tabularx}{\textwidth}{@{}c l l l X@{}}
+    \toprule
+    \textbf{Bit} & \textbf{Name} & \textbf{Type} & \textbf{Cleared by} & \textbf{Condition} \\
+    \midrule
+    0 & TXE & level  & FIFO state  & \field{EN} = 1 and TX level $\leq$ \reg{FTL}.\field{TFT} \\
+    1 & TXO & sticky & \reg{ICR}   & \reg{DR} written while TX FIFO full \\
+    2 & RXU & sticky & \reg{ICR}   & \reg{DR} read while RX FIFO empty \\
+    3 & RXO & sticky & \reg{ICR}   & Frame received while RX FIFO full \\
+    4 & RXF & level  & FIFO state  & RX level $\geq$ \reg{FTL}.\field{RFT} + 1 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+Level interrupts follow the FIFO state and are cleared by writing to the TX
+FIFO or reading from the RX FIFO. Sticky interrupts stay set until software
+writes 1 to the corresponding \reg{ICR} bit. If an error event and an
+\reg{ICR} clear happen in the same cycle, the event wins and the bit remains
+set.
+
+\section{Enable and Disable}
+\label{sec:enable}
+\reg{ENABLE}.\field{EN} gates the shift engine:
+\begin{itemize}[noitemsep]
+  \item While \field{EN} = 0 the shift engine stays in IDLE. \reg{DR} may be
+        written to pre-fill the TX FIFO.
+  \item \reg{CTRL} and \reg{BAUD} can only be written while \field{EN} = 0.
+        Writes while \field{EN} = 1 are ignored (no error).
+  \item Writing \field{EN} = 0 aborts any frame in progress immediately,
+        returns SCLK to idle, releases the slave selects and empties both
+        FIFOs. The sticky interrupt flags are not affected.
+\end{itemize}
+To stop cleanly, software waits for \reg{STATUS}.\field{BUSY} = 0 before
+clearing \field{EN}.

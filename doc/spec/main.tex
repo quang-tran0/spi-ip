@@ -1,0 +1,133 @@
+% =============================================================================
+%  SPI IP - Design Specification
+%  Build:  cd doc/spec && latexmk          (output: doc/spec/build/main.pdf)
+% =============================================================================
+\documentclass[11pt,a4paper,oneside]{report}
+
+% ---------------------------------------------------------------- packages ---
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[margin=2.2cm]{geometry}
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage[table]{xcolor}     % table: \rowcolor in tables
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{longtable}
+\usepackage{multirow}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,calc,fit,automata,
+                shapes.gates.logic.US}
+\usepackage{tikz-timing}        % SPI waveforms
+\usepackage{bytefield}          % register bit-field diagrams
+\usepackage{listings}           % SystemVerilog / C snippets
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage[hidelinks]{hyperref}
+\usepackage{cleveref}
+
+% ------------------------------------------------------------- document info ---
+\newcommand{\ipname}{SPI}
+\newcommand{\ipfull}{Serial Peripheral Interface Controller}
+\newcommand{\docversion}{0.2}
+\newcommand{\docstatus}{Draft}
+
+% ------------------------------------------------------------------- helpers ---
+\definecolor{todocolor}{RGB}{200,30,30}
+\newcommand{\todo}[1]{\textcolor{todocolor}{\textbf{[TODO:} #1\textbf{]}}}
+\newcommand{\sig}[1]{\texttt{#1}}          % signal name
+\newcommand{\reg}[1]{\texttt{\MakeUppercase{#1}}}  % register name
+\newcommand{\field}[1]{\texttt{#1}}        % bit-field name
+\newcommand{\Th}{\ensuremath{T_{h}}}       % one SCLK half-period
+\newcommand{\hex}[1]{\texttt{0x#1}}        % hex literal
+
+% Register bit-field table:  \begin{fieldtable} 7 & NAME & RW & 0 & text \\ \end{fieldtable}
+\newenvironment{fieldtable}
+  {\par\noindent\tabularx{\textwidth}{@{}l l c l X@{}}\toprule
+   \textbf{Bits} & \textbf{Field} & \textbf{Access} & \textbf{Reset} & \textbf{Description} \\ \midrule}
+  {\bottomrule\endtabularx\par}
+
+% Register bit-field drawing (32-bit, MSB left)
+\newenvironment{regfig}
+  {\begin{center}\begin{bytefield}[endianness=big,bitwidth=0.029\textwidth,bitheight=7ex]{32}
+   \bitheader{0-31} \\}
+  {\end{bytefield}\end{center}}
+\newcommand{\rsvd}[1]{\bitbox{#1}[bgcolor=gray!25]{\scriptsize Reserved}}
+\newcommand{\vb}[1]{\rotatebox{90}{\scriptsize #1}}  % vertical label for 1-bit fields
+\newcommand{\fb}[2]{\bitbox{#1}{\scriptsize #2}}       % field box
+
+% Shared style for timing diagrams
+\tikzset{spitiming/.style={timing/slope=0, timing/rowdist=3.4ex, semithick,
+                           timing/coldist=2ex, xscale=1.1,
+                           timing/d/text/.style={scale=1, font=\sffamily},
+                           timing/u/background/.style={draw=none, fill=gray!25}}}
+
+\lstdefinelanguage{SystemVerilog}[]{Verilog}{
+  morekeywords={logic,always_ff,always_comb,typedef,enum,struct,packed,
+                interface,modport,class,extends,virtual,function,task,endclass},
+}
+\lstset{basicstyle=\ttfamily\small, columns=fullflexible, frame=single,
+        keywordstyle=\color{blue!60!black}\bfseries,
+        commentstyle=\color{green!40!black}, breaklines=true}
+
+\graphicspath{{figures/}}        % images (png/pdf) live in figures/
+
+% Float-only pages start at the top instead of being vertically centred
+\makeatletter
+\setlength{\@fptop}{0pt}
+\setlength{\@fpsep}{2\baselineskip}
+\makeatother
+\usepackage[skip=6pt]{caption}
+
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.5em}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\ipname{} -- Design Specification}
+\fancyhead[R]{Rev.~\docversion{} (\docstatus)}
+\fancyfoot[C]{\thepage}
+
+% ================================================================== document ===
+\begin{document}
+
+\begin{titlepage}
+  \centering
+  \vspace*{4cm}
+  {\Huge\bfseries \ipname{} IP\par}
+  \vspace{0.6cm}
+  {\Large \ipfull\par}
+  \vspace{1.5cm}
+  {\Large Design Specification\par}
+  \vfill
+  {\large Revision \docversion{} -- \docstatus\par}
+  {\large \today\par}
+\end{titlepage}
+
+\chapter*{Revision History}
+\begin{tabularx}{\textwidth}{@{}l l X@{}}
+  \toprule
+  \textbf{Rev.} & \textbf{Date} & \textbf{Description} \\
+  \midrule
+  0.1 & 2026-12-02 & Initial skeleton. \\
+  0.2 & 2026-12-02 & Complete first draft: features, interface, functional
+                     description, register map, programming guide,
+                     verification plan, figures and waveforms. \\
+  \bottomrule
+\end{tabularx}
+
+\tableofcontents
+\listoffigures
+\listoftables
+
+\include{chapters/01_introduction}
+\include{chapters/02_interface}
+\include{chapters/03_functional}
+\include{chapters/04_registers}
+\include{chapters/05_programming}
+\include{chapters/06_verification}
+
+\end{document}

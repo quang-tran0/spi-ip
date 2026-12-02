@@ -1,0 +1,12 @@
+% =============================================================================
+%  SCLK generation, BAUD.DIV = 2  ->  Th = 3 pclk, f_sclk = f_pclk / 6
+%  One pclk cycle = 2 units.
+% =============================================================================
+\begin{tikztimingtable}[spitiming]
+  \sig{pclk}           & 12{H L} \\
+  \sig{baud\_cnt}      & 4{2D{\scriptsize 0} 2D{\scriptsize 1} 2D{\scriptsize 2}} \\
+  \sig{baud\_tick}     & 4{4L 2H} \\
+  \sig{sclk\_o} {\scriptsize (CPOL=0)} & 6L 6H 6L 6H \\
+  \extracode
+  \vertlines[red!70, densely dotted]{6,12,18}
+\end{tikztimingtable}

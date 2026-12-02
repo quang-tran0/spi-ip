@@ -1,0 +1,105 @@
+\chapter{Programming Guide}
+\label{ch:programming}
+
+This chapter describes the register access sequences software uses to
+operate the IP. All accesses are 32-bit reads and writes to the registers in
+\cref{ch:registers}.
+
+\section{Initialization}
+\begin{enumerate}[noitemsep]
+  \item Write \reg{ENABLE}.\field{EN} = 0. This also empties both FIFOs.
+  \item Write \reg{CTRL}: frame size (\field{DFS}), \field{CPOL},
+        \field{CPHA}, bit order (\field{LSBF}), transfer mode (\field{TMOD})
+        and slave-select mode (\field{ASS}).
+  \item Write \reg{BAUD}.\field{DIV} for the required SCLK frequency
+        (\cref{sec:sclk}).
+  \item If interrupts are used, write \reg{FTL} and \reg{IMR}.
+  \item Write \reg{SS}.\field{SEL} to select the target slave.
+\end{enumerate}
+
+\paragraph{Example} Mode 0, 8-bit frames, MSB first, automatic slave select,
+$f_{sclk} = f_{pclk}/10$, slave 0:
+\reg{CTRL} = \hex{0000\_0207} (\field{ASS} = 1, \field{DFS} = 7),
+\reg{BAUD} = \hex{0000\_0004},
+\reg{SS} = \hex{0000\_0001}.
+
+\section{Polling Transfer}
+\Cref{fig:prog-flow} shows a full-duplex transfer of $N$ frames using
+polling.
+
+\begin{figure}[htbp]
+  \centering
+  \input{figures/prog_flow}
+  \caption{Polling transfer flow}
+  \label{fig:prog-flow}
+\end{figure}
+
+\begin{enumerate}[noitemsep]
+  \item With \reg{ENABLE}.\field{EN} = 0, write the first frames to \reg{DR},
+        up to \texttt{FIFO\_DEPTH} frames. Pre-filling keeps these frames
+        back-to-back under one slave select.
+  \item Write \reg{ENABLE}.\field{EN} = 1. The transfer starts.
+  \item Repeat until $N$ frames have been received:
+        \begin{itemize}[noitemsep]
+          \item If \reg{STATUS}.\field{RFNE} = 1, read one frame from \reg{DR}.
+          \item Otherwise, if frames are left to send and
+                \reg{STATUS}.\field{TFNF} = 1, write the next frame to
+                \reg{DR}.
+        \end{itemize}
+        The RX FIFO is serviced first so that it cannot overflow.
+  \item Wait until \reg{STATUS}.\field{BUSY} = 0.
+\end{enumerate}
+
+\section{Interrupt-driven Transfer}
+\begin{enumerate}[noitemsep]
+  \item Initialize as above. Set \reg{FTL}.\field{TFT} (for example
+        \texttt{FIFO\_DEPTH}/2) and \reg{FTL}.\field{RFT} (for example
+        \texttt{FIFO\_DEPTH}/2 $-$ 1).
+  \item Pre-fill the TX FIFO, write \reg{IMR} with \field{TXE}, \field{RXF}
+        and \field{RXO} enabled, then write \reg{ENABLE}.\field{EN} = 1.
+  \item In the interrupt handler, read \reg{ISR}:
+        \begin{itemize}[noitemsep]
+          \item \field{RXF}: read \reg{DR} \reg{FLR}.\field{RXFL} times.
+          \item \field{TXE}: write up to
+                \texttt{FIFO\_DEPTH} $-$ \reg{FLR}.\field{TXFL} frames. When
+                all data has been queued, disable \field{TXE} in \reg{IMR}.
+          \item \field{RXO}, \field{TXO} or \field{RXU}: error; write the bit
+                to \reg{ICR} and recover (\cref{sec:err-recovery}).
+        \end{itemize}
+  \item When fewer than \field{RFT}+1 frames remain, set \field{RFT} to 0
+        (or poll) to collect the tail. Wait for \reg{STATUS}.\field{BUSY} = 0
+        and write \reg{IMR} = 0.
+\end{enumerate}
+
+\section{Manual Slave Select}
+A typical SPI flash read keeps the slave selected across a command phase and a
+data phase that may be longer than the FIFO. With manual slave select the FIFO
+may run empty between frames without releasing \sig{ss\_n\_o}. Example:
+read command \hex{03} with a 24-bit address, 8-bit frames, mode 0, slave 0.
+
+\begin{enumerate}[noitemsep]
+  \item Write \reg{ENABLE}.\field{EN} = 0.
+  \item Write \reg{CTRL} with \field{ASS} = 0 (manual) and \field{DFS} = 7.
+        Write \reg{BAUD} as required.
+  \item Write \reg{SS} = 0, then \reg{ENABLE}.\field{EN} = 1.
+  \item Write \reg{SS}.\field{SEL}[0] = 1: \sig{ss\_n\_o}[0] goes low.
+  \item Write four frames to \reg{DR}: \hex{03} and the three address bytes.
+        Read and discard the four frames received during the command phase.
+  \item For each data byte: write a dummy frame \hex{00} to \reg{DR}, then
+        read the received byte from \reg{DR} when \reg{STATUS}.\field{RFNE}
+        = 1.
+  \item Wait until \reg{STATUS}.\field{BUSY} = 0.
+  \item Write \reg{SS} = 0: \sig{ss\_n\_o}[0] goes high.
+\end{enumerate}
+
+\section{Error Recovery}
+\label{sec:err-recovery}
+\begin{itemize}[noitemsep]
+  \item \field{TXO}: a frame was lost; the transfer sequence is corrupt.
+        Write \reg{ENABLE}.\field{EN} = 0, clear the flag via \reg{ICR} and
+        restart the transfer.
+  \item \field{RXO}: received data was lost. Recover as for \field{TXO}, or
+        use transmit-only mode if RX data is not needed.
+  \item \field{RXU}: \reg{DR} was read without checking
+        \reg{STATUS}.\field{RFNE}. Clear the flag via \reg{ICR}.
+\end{itemize}

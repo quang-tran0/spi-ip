@@ -1,0 +1,17 @@
+% =============================================================================
+%  Shift engine state machine
+% =============================================================================
+\begin{tikzpicture}[>={Latex[length=2mm]}, thick, node distance=3.4cm,
+    every state/.style={draw, thick, fill=blue!6, minimum size=1.6cm, font=\small},
+    lbl/.style={font=\scriptsize, align=center}]
+  \node[state, initial, initial text={}] (idle) {IDLE};
+  \node[state, right=of idle]            (act)  {ACTIVE};
+  \node[state, right=of act]             (hold) {HOLD};
+  \node[state, below=1.8cm of act]       (turn) {TURN};
+
+  \draw[->] (idle) -- node[above, lbl] {start} (act);
+  \path[->] (act) edge[loop above] node[above, lbl] {next} ();
+  \draw[->] (act)  -- node[above, lbl] {done} (hold);
+  \draw[->] (hold) |- node[pos=0.25, right, lbl] {\Th} (turn);
+  \draw[->] (turn) -| node[pos=0.75, left, lbl] {\Th} (idle);
+\end{tikzpicture}

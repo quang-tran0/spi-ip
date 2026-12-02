@@ -1,0 +1,5 @@
+# latexmk config for the SPI spec -- run `latexmk` inside doc/spec
+$pdf_mode   = 1;          # pdflatex
+$out_dir    = 'build';    # all generated files go to doc/spec/build (git-ignored)
+@default_files = ('main.tex');
+$pdflatex   = 'pdflatex -interaction=nonstopmode -halt-on-error -file-line-error %O %S';

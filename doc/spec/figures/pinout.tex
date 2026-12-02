@@ -1,0 +1,31 @@
+% =============================================================================
+%  SPI IP - top-level port symbol
+% =============================================================================
+\begin{tikzpicture}[font=\small, >={Latex[length=2mm]}]
+  \node[draw, thick, fill=blue!6, minimum width=6.4cm, minimum height=6.0cm] (top) at (0,0.15) {};
+  \node[font=\bfseries] at ($(top.north)+(0,-0.35)$) {SPI IP};
+
+  % ---- APB side: inputs
+  \foreach \n/\y in {pclk/2.5, presetn/2.0, psel/1.3, penable/0.8, pwrite/0.3,
+                     {paddr[7:0]}/-0.2, {pwdata[31:0]}/-0.7} {
+    \draw[->, thick] (-4.4,\y) -- (-3.2,\y);
+    \node[anchor=west, font=\scriptsize\ttfamily] at (-3.15,\y) {\n};
+  }
+  % ---- APB side: outputs
+  \foreach \n/\y in {{prdata[31:0]}/-1.4, pready/-1.9, pslverr/-2.4} {
+    \draw[<-, thick] (-4.4,\y) -- (-3.2,\y);
+    \node[anchor=west, font=\scriptsize\ttfamily] at (-3.15,\y) {\n};
+  }
+  % ---- SPI side
+  \foreach \n/\y in {sclk\_o/1.3, mosi\_o/0.8, {ss\_n\_o[NUM\_SS-1:0]}/-0.2, intr\_o/-1.9} {
+    \draw[->, thick] (3.2,\y) -- (4.4,\y);
+    \node[anchor=east, font=\scriptsize\ttfamily] at (3.15,\y) {\n};
+  }
+  \draw[<-, thick] (3.2,0.3) -- (4.4,0.3);
+  \node[anchor=east, font=\scriptsize\ttfamily] at (3.15,0.3) {miso\_i};
+
+  % group labels
+  \node[font=\scriptsize, gray, rotate=90] at (-4.8,0.05) {APB bus};
+  \node[font=\scriptsize, gray, rotate=90] at (4.8,0.55)  {SPI};
+  \node[font=\scriptsize, gray, rotate=90] at (4.8,-1.9)  {IRQ};
+\end{tikzpicture}

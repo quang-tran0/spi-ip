@@ -1,0 +1,17 @@
+% =============================================================================
+%  APB write followed by APB read, zero wait states
+%  One pclk cycle = 4 units.  C1/C2 = write, C3/C4 = read.
+% =============================================================================
+\begin{tikztimingtable}[spitiming]
+  \sig{pclk}    & 6{2H 2L} \\
+  \sig{psel}    & 4L 16H 4L \\
+  \sig{penable} & 8L 4H 4L 4H 4L \\
+  \sig{pwrite}  & 4U 8H 8L 4U \\
+  \sig{paddr}   & 4U 8D{\scriptsize A0} 8D{\scriptsize A1} 4U \\
+  \sig{pwdata}  & 4U 8D{\scriptsize W0} 12U \\
+  \sig{prdata}  & 16U 4D{\scriptsize R1} 4U \\
+  \sig{pready}  & 24H \\
+  \sig{pslverr} & 24L \\
+  \extracode
+  \vertlines[gray!60, densely dotted]{4,8,12,16,20}
+\end{tikztimingtable}

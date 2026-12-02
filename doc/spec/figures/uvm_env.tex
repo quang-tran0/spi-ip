@@ -1,0 +1,56 @@
+% =============================================================================
+%  UVM testbench architecture
+% =============================================================================
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[>={Latex[length=2mm]}, thick, font=\small,
+    comp/.style={draw, fill=blue!6, rounded corners=2pt, minimum width=2.0cm,
+                 minimum height=0.8cm, align=center},
+    big/.style={comp, fill=green!8, minimum width=2.6cm},
+    hw/.style={draw, fill=orange!12, minimum height=1.0cm, align=center},
+    grp/.style={draw, dashed, rounded corners=4pt, inner sep=0.3cm},
+    gl/.style={font=\scriptsize, anchor=north west}]
+
+  % ---- APB agent
+  \node[comp] (asqr) at (0,4.8)   {sequencer};
+  \node[comp] (adrv) at (0,3.4)   {driver};
+  \node[comp] (amon) at (2.5,3.4) {monitor};
+  \node[grp, fit=(asqr)(adrv)(amon), label={[gl]north west:APB agent}] (aag) {};
+
+  % ---- SPI agent (slave responder)
+  \node[comp] (smon) at (9.5,3.4)  {monitor};
+  \node[comp] (sdrv) at (12,3.4)   {driver};
+  \node[comp] (ssqr) at (12,4.8)   {sequencer};
+  \node[grp, fit=(ssqr)(sdrv)(smon), label={[gl]north west:SPI agent}] (sag) {};
+
+  % ---- RAL, scoreboard, coverage
+  \node[big] (ral) at (0.5,7.4) {register model\\[-2pt]{\scriptsize adapter + predictor}};
+  \node[big] (sb)  at (6,6.2)    {scoreboard};
+  \node[big] (cov) at (6,4.6)    {coverage};
+
+  \node[grp, fit=(aag)(sag)(ral)(sb)(cov), inner sep=0.4cm,
+        label={[gl]north west:Environment}] (env) {};
+  \node[grp, fit=(env), inner sep=0.6cm, label={[gl]north west:Test}] {};
+
+  % ---- hardware
+  \node[hw, minimum width=3.0cm] (dut)  at (6,0.8)   {DUT\\SPI IP};
+  \node[hw, minimum width=2.0cm] (aif)  at (1.25,0.8) {APB\\interface};
+  \node[hw, minimum width=2.0cm] (sif)  at (10.75,0.8) {SPI\\interface};
+
+  % ---- connections
+  \draw[->] (asqr) -- (adrv);
+  \draw[->] (ssqr) -- (sdrv);
+  \draw[->] (ral.south) -- (ral.south |- asqr.north);
+  \draw[->] (adrv) -- (adrv |- aif.north);
+  \draw[->] (aif.north -| amon) -- (amon);
+  \draw[->] (sdrv) -- (sdrv |- sif.north);
+  \draw[->] (sif.north -| smon) -- (smon);
+  \draw[<->] (aif) -- (dut);
+  \draw[<->] (dut) -- (sif);
+
+  \draw[->] (amon.north) |- (ral.east);
+  \draw[->] (amon.east)  -- ++(0.6,0) |- (sb.west);
+  \draw[->] (smon.west)  -- ++(-0.6,0) |- (sb.east);
+  \draw[->] (amon.east)  -- ++(0.6,0) |- (cov.west);
+  \draw[->] (smon.west)  -- ++(-0.6,0) |- (cov.east);
+\end{tikzpicture}%
+}

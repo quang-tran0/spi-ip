@@ -1,0 +1,109 @@
+\chapter{Verification}
+\label{ch:verification}
+
+The IP is verified with a UVM testbench at the IP top level.
+The goals are: every register field and access type, every SPI mode and frame
+size, all FIFO boundary conditions and all interrupt sources, with 100\,\%
+functional coverage and no scoreboard mismatches.
+
+\section{Testbench Architecture}
+\Cref{fig:uvm-env} shows the environment. Tests run virtual sequences that use
+the register model for configuration and the SPI agent for slave behaviour.
+
+\begin{figure}[htbp]
+  \centering
+  \input{figures/uvm_env}
+  \caption{UVM testbench architecture}
+  \label{fig:uvm-env}
+\end{figure}
+
+\begin{description}[style=nextline, leftmargin=1.5em, itemsep=2pt]
+  \item[APB agent (active)] Drives APB3 transfers from register
+    sequences, checks protocol (setup / access ordering, \sig{pready},
+    \sig{pslverr}), and publishes observed transfers.
+  \item[SPI agent (active, slave)] Acts as an SPI slave on the SPI
+    interface. The driver returns MISO data provided by sequences for the
+    selected slave; the monitor reconstructs frames on both lines using the
+    configured mode, frame size and bit order, and checks frame timing
+    (\Th{}, setup / hold periods, SS behaviour).
+  \item[Register model] UVM RAL model of \cref{tab:regmap} with APB adapter and
+    an explicit predictor fed by the APB monitor. \reg{DR}, \reg{FLR},
+    \reg{STATUS}, \reg{ISR} and \reg{RISR} are marked volatile.
+  \item[Scoreboard] Keeps a reference model of both FIFOs. TX check: every
+    frame seen on MOSI equals the next frame written to \reg{DR} (masked to $N$
+    bits). RX check: every \reg{DR} read returns the next frame seen on MISO
+    (or MOSI in loopback). Also predicts \reg{STATUS}, \reg{FLR} and
+    \reg{RISR}, and checks \sig{intr\_o}.
+  \item[Coverage] Functional covergroups listed in \cref{sec:cov}.
+\end{description}
+
+\section{Test Plan}
+\begin{longtable}{@{}l l p{10.2cm}@{}}
+  \caption{Test plan}\label{tab:testplan} \\
+  \toprule
+  \textbf{ID} & \textbf{Test} & \textbf{Description} \\
+  \midrule
+  \endfirsthead
+  \toprule
+  \textbf{ID} & \textbf{Test} & \textbf{Description} \\
+  \midrule
+  \endhead
+  T01 & reg\_reset     & Read all registers after reset, compare with reset values. \\
+  T02 & reg\_bit\_bash & RAL bit-bash on all RW fields (with \field{EN} = 0). \\
+  T03 & reg\_access    & RO / WO behaviour, reserved bits, unmapped addresses
+                         give \sig{pslverr}. \\
+  T04 & ctrl\_lock     & Writes to \reg{CTRL} / \reg{BAUD} ignored while
+                         \field{EN} = 1. \\
+  T05 & mode\_all      & Single frames in all four modes. \\
+  T06 & dfs\_all       & All frame sizes 4--16, including \field{DFS} 0--2. \\
+  T07 & lsb\_first     & MSB / LSB first in all modes. \\
+  T08 & baud\_sweep    & \field{DIV} = 0, 1, 2, random, \hex{FFFF} (short
+                         test); check SCLK period. \\
+  T09 & burst          & Back-to-back frames up to and beyond
+                         \texttt{FIFO\_DEPTH}; continuous SCLK and SS. \\
+  T10 & ss\_auto       & Automatic SS for each and multiple \field{SEL} bits;
+                         hold / turn-around timing. \\
+  T11 & ss\_manual     & Manual SS: assertion independent of FIFO state. \\
+  T12 & tx\_only       & \field{TMOD} = 1, RX FIFO stays empty. \\
+  T13 & loopback       & \field{LOOP} = 1, RX data equals TX data. \\
+  T14 & fifo\_full     & Fill TX FIFO, overflow write, \field{TXO}. \\
+  T15 & rx\_overflow   & Let RX FIFO fill, \field{RXO}, data discarded. \\
+  T16 & rx\_underflow  & Read empty RX FIFO, \field{RXU}, returns 0. \\
+  T17 & thresholds     & All \field{TFT} / \field{RFT} values; \field{TXE} /
+                         \field{RXF} assert and deassert at the right level. \\
+  T18 & irq\_mask      & \reg{IMR} / \reg{ISR} / \sig{intr\_o} for every
+                         source; \reg{ICR} clearing; clear vs.\ set collision. \\
+  T19 & disable\_abort & Clear \field{EN} mid-frame: SCLK / SS return idle,
+                         FIFOs empty. \\
+  T20 & reset\_mid     & Assert \sig{presetn} during a transfer. \\
+  T21 & random         & Constrained-random configuration and traffic,
+                         many seeds. \\
+  \bottomrule
+\end{longtable}
+
+\section{Functional Coverage}
+\label{sec:cov}
+\begin{itemize}[noitemsep]
+  \item \textbf{Configuration:} \field{CPOL} $\times$ \field{CPHA} $\times$
+        \field{LSBF} $\times$ \field{DFS} (all 13 sizes); \field{DIV} bins
+        $\{0, 1, 2\text{--}15, 16\text{--}255, \geq 256\}$; \field{TMOD},
+        \field{LOOP}, \field{ASS}.
+  \item \textbf{Slave select:} each \field{SEL} bit, multiple bits, zero.
+  \item \textbf{FIFOs:} TX and RX level at every value 0..\texttt{FIFO\_DEPTH};
+        push when full; pop when empty; simultaneous push and pop.
+  \item \textbf{Bursts:} burst length 1, 2, \texttt{FIFO\_DEPTH},
+        $>$ \texttt{FIFO\_DEPTH}.
+  \item \textbf{Interrupts:} each source raised, masked and unmasked, cleared;
+        each \field{TFT} / \field{RFT} value.
+  \item \textbf{APB:} every register read and written, unmapped access,
+        back-to-back transfers.
+  \item \textbf{Control:} disable during each FSM state.
+\end{itemize}
+
+\section{Sign-off Criteria}
+\begin{itemize}[noitemsep]
+  \item All tests in \cref{tab:testplan} pass; T21 passes on at least 200 seeds.
+  \item 100\,\% functional coverage; code coverage (line, branch, toggle,
+        FSM) $\geq$ 95\,\% with all exclusions reviewed.
+  \item No UVM errors or warnings other than reviewed, documented ones.
+\end{itemize}

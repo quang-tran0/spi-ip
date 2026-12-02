@@ -1,0 +1,16 @@
+% =============================================================================
+%  SPI frame, CPHA = 0, 8-bit, MSB first.  One half-period Th = 2 units.
+%  x = 0..2 idle, half k = [2+2k, 4+2k], hold = [34,36], idle = [36,38].
+%  Sampling (leading) edges at x = 4, 8, ..., 32.
+% =============================================================================
+\begin{tikztimingtable}[spitiming]
+  \sig{ss\_n\_o}          & 2H 34L 2H \\
+  \sig{sclk\_o} {\scriptsize (CPOL=0)}  & 4L 7{2H 2L} 2H 4L \\
+  \sig{sclk\_o} {\scriptsize (CPOL=1)}  & 4H 7{2L 2H} 2L 4H \\
+  \sig{mosi\_o}           & 2L 4D{\scriptsize 7} 4D{\scriptsize 6} 4D{\scriptsize 5} 4D{\scriptsize 4}
+                            4D{\scriptsize 3} 4D{\scriptsize 2} 4D{\scriptsize 1} 6D{\scriptsize 0} 2L \\
+  \sig{miso\_i}           & 2Z 4D{\scriptsize 7} 4D{\scriptsize 6} 4D{\scriptsize 5} 4D{\scriptsize 4}
+                            4D{\scriptsize 3} 4D{\scriptsize 2} 4D{\scriptsize 1} 6D{\scriptsize 0} 2Z \\
+  \extracode
+  \vertlines[red!70, densely dotted]{4,8,...,32}
+\end{tikztimingtable}

@@ -1,0 +1,210 @@
+\chapter{Register Description}
+\label{ch:registers}
+
+All registers are 32 bits wide and word aligned; only full-word accesses are
+supported. Reserved bits read as 0 and writes to them are ignored. Offsets
+\hex{30}--\hex{FC} are unmapped and return \sig{pslverr}
+(\cref{sec:apb}).
+
+\section{Register Map}
+\begin{table}[htbp]
+  \centering
+  \caption{Register map summary}\label{tab:regmap}
+  \begin{tabularx}{\textwidth}{@{}l l c l X@{}}
+    \toprule
+    \textbf{Offset} & \textbf{Name} & \textbf{Access} & \textbf{Reset} & \textbf{Description} \\
+    \midrule
+    \hex{00} & \reg{CTRL}   & RW  & \hex{0000\_0207} & Control: frame size, mode, options \\
+    \hex{04} & \reg{ENABLE} & RW  & \hex{0000\_0000} & Controller enable \\
+    \hex{08} & \reg{BAUD}   & RW  & \hex{0000\_0000} & SCLK divider \\
+    \hex{0C} & \reg{SS}     & RW  & \hex{0000\_0000} & Slave select \\
+    \hex{10} & \reg{FTL}    & RW  & \hex{0000\_0000} & FIFO thresholds \\
+    \hex{14} & \reg{FLR}    & RO  & \hex{0000\_0000} & FIFO levels \\
+    \hex{18} & \reg{STATUS} & RO  & \hex{0000\_0006} & Status flags \\
+    \hex{1C} & \reg{IMR}    & RW  & \hex{0000\_0000} & Interrupt mask (1 = enabled) \\
+    \hex{20} & \reg{ISR}    & RO  & \hex{0000\_0000} & Masked interrupt status \\
+    \hex{24} & \reg{RISR}   & RO  & \hex{0000\_0000} & Raw interrupt status \\
+    \hex{28} & \reg{ICR}    & WO  & \hex{0000\_0000} & Interrupt clear \\
+    \hex{2C} & \reg{DR}     & RW  & \hex{0000\_0000} & Data: write = TX FIFO push, read = RX FIFO pop \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+% ---------------------------------------------------------------------------
+\section{CTRL -- Control Register (\hex{00})}
+\label{reg:ctrl}
+Writable only while \reg{ENABLE}.\field{EN} = 0; writes while enabled are
+ignored.
+
+\begin{regfig}
+  \rsvd{22} & \fb{1}{\vb{ASS}} & \fb{1}{\vb{LOOP}} & \fb{1}{\vb{TMOD}} &
+  \fb{1}{\vb{LSBF}} & \fb{1}{\vb{CPOL}} & \fb{1}{\vb{CPHA}} & \fb{4}{DFS}
+\end{regfig}
+
+\begin{fieldtable}
+  31:10 & --            & RO & 0 & Reserved. \\
+  9     & \field{ASS}   & RW & 1 & Automatic slave select. 1 = \sig{ss\_n\_o} driven by
+                                   the shift engine, 0 = driven directly by \reg{SS}
+                                   (\cref{sec:ss}). \\
+  8     & \field{LOOP}  & RW & 0 & Loopback: 1 = receive from \sig{mosi\_o}
+                                   internally. \\
+  7     & \field{TMOD}  & RW & 0 & Transfer mode: 0 = transmit and receive,
+                                   1 = transmit only (RX data discarded). \\
+  6     & \field{LSBF}  & RW & 0 & Bit order: 0 = MSB first, 1 = LSB first. \\
+  5     & \field{CPOL}  & RW & 0 & Clock polarity: SCLK idle level. \\
+  4     & \field{CPHA}  & RW & 0 & Clock phase: 0 = sample on leading edge,
+                                   1 = sample on trailing edge. \\
+  3:0   & \field{DFS}   & RW & 7 & Data frame size minus one. Frame size
+                                   $N = \field{DFS}+1$; values 0--2 behave as 3. \\
+\end{fieldtable}
+
+% ---------------------------------------------------------------------------
+\section{ENABLE -- Enable Register (\hex{04})}
+\label{reg:enable}
+
+\begin{regfig}
+  \rsvd{31} & \fb{1}{\vb{EN}}
+\end{regfig}
+
+\begin{fieldtable}
+  31:1 & --          & RO & 0 & Reserved. \\
+  0    & \field{EN}  & RW & 0 & 1 = controller enabled. Writing 0 aborts any
+                                transfer and empties both FIFOs
+                                (\cref{sec:enable}). \\
+\end{fieldtable}
+
+% ---------------------------------------------------------------------------
+\section{BAUD -- Baud Rate Register (\hex{08})}
+\label{reg:baud}
+Writable only while \reg{ENABLE}.\field{EN} = 0.
+
+\begin{regfig}
+  \rsvd{16} & \fb{16}{DIV}
+\end{regfig}
+
+\begin{fieldtable}
+  31:16 & --          & RO & 0 & Reserved. \\
+  15:0  & \field{DIV} & RW & 0 & SCLK divider. $f_{sclk} = f_{pclk} / (2(\field{DIV}+1))$
+                                 (\cref{sec:sclk}). \\
+\end{fieldtable}
+
+% ---------------------------------------------------------------------------
+\section{SS -- Slave Select Register (\hex{0C})}
+\label{reg:ss}
+
+\begin{regfig}
+  \rsvd{24} & \fb{8}{SEL}
+\end{regfig}
+
+\begin{fieldtable}
+  31:8 & --          & RO & 0 & Reserved. \\
+  7:0  & \field{SEL} & RW & 0 & One bit per slave-select output. Only bits
+                                \texttt{[NUM\_SS-1:0]} are implemented; the
+                                others read as 0. \\
+\end{fieldtable}
+
+% ---------------------------------------------------------------------------
+\section{FTL -- FIFO Threshold Register (\hex{10})}
+\label{reg:ftl}
+Only the lower \texttt{FAW} bits of each field are implemented
+(3 bits for \texttt{FIFO\_DEPTH} = 8); the other bits read as 0.
+
+\begin{regfig}
+  \rsvd{8} & \fb{8}{RFT} & \rsvd{8} & \fb{8}{TFT}
+\end{regfig}
+
+\begin{fieldtable}
+  31:24 & --          & RO & 0 & Reserved. \\
+  23:16 & \field{RFT} & RW & 0 & RX threshold. \field{RXF} is set while
+                                 RX level $\geq$ \field{RFT}+1. \\
+  15:8  & --          & RO & 0 & Reserved. \\
+  7:0   & \field{TFT} & RW & 0 & TX threshold. \field{TXE} is set while
+                                 TX level $\leq$ \field{TFT}. \\
+\end{fieldtable}
+
+% ---------------------------------------------------------------------------
+\section{FLR -- FIFO Level Register (\hex{14})}
+\label{reg:flr}
+Fields are $\texttt{FAW}+1$ bits wide (4 bits for \texttt{FIFO\_DEPTH} = 8).
+
+\begin{regfig}
+  \rsvd{7} & \fb{9}{RXFL} & \rsvd{7} & \fb{9}{TXFL}
+\end{regfig}
+
+\begin{fieldtable}
+  31:25 & --           & RO & 0 & Reserved. \\
+  24:16 & \field{RXFL} & RO & 0 & Number of entries in the RX FIFO. \\
+  15:9  & --           & RO & 0 & Reserved. \\
+  8:0   & \field{TXFL} & RO & 0 & Number of entries in the TX FIFO. \\
+\end{fieldtable}
+
+% ---------------------------------------------------------------------------
+\section{STATUS -- Status Register (\hex{18})}
+\label{reg:status}
+
+\begin{regfig}
+  \rsvd{27} & \fb{1}{\vb{RFF}} & \fb{1}{\vb{RFNE}} & \fb{1}{\vb{TFE}} &
+  \fb{1}{\vb{TFNF}} & \fb{1}{\vb{BUSY}}
+\end{regfig}
+
+\begin{fieldtable}
+  31:5 & --           & RO & 0 & Reserved. \\
+  4    & \field{RFF}  & RO & 0 & RX FIFO full. \\
+  3    & \field{RFNE} & RO & 0 & RX FIFO not empty. \\
+  2    & \field{TFE}  & RO & 1 & TX FIFO empty. \\
+  1    & \field{TFNF} & RO & 1 & TX FIFO not full. \\
+  0    & \field{BUSY} & RO & 0 & Shift engine not idle (transfer in progress). \\
+\end{fieldtable}
+
+% ---------------------------------------------------------------------------
+\section{IMR, ISR, RISR -- Interrupt Registers (\hex{1C}, \hex{20}, \hex{24})}
+\label{reg:irq}
+The three registers share the bit layout below. \reg{IMR} is RW and enables
+each source (1 = enabled). \reg{RISR} is RO and shows the raw state
+(\cref{tab:irq}). \reg{ISR} is RO and equals \reg{RISR} AND \reg{IMR}.
+
+\begin{regfig}
+  \rsvd{27} & \fb{1}{\vb{RXF}} & \fb{1}{\vb{RXO}} & \fb{1}{\vb{RXU}} &
+  \fb{1}{\vb{TXO}} & \fb{1}{\vb{TXE}}
+\end{regfig}
+
+\begin{fieldtable}
+  31:5 & --          & RO     & 0 & Reserved. \\
+  4    & \field{RXF} & RW/RO  & 0 & RX FIFO at or above threshold. \\
+  3    & \field{RXO} & RW/RO  & 0 & RX FIFO overflow. \\
+  2    & \field{RXU} & RW/RO  & 0 & RX FIFO underflow. \\
+  1    & \field{TXO} & RW/RO  & 0 & TX FIFO overflow. \\
+  0    & \field{TXE} & RW/RO  & 0 & TX FIFO at or below threshold. \\
+\end{fieldtable}
+
+% ---------------------------------------------------------------------------
+\section{ICR -- Interrupt Clear Register (\hex{28})}
+\label{reg:icr}
+
+\begin{regfig}
+  \rsvd{28} & \fb{1}{\vb{RXO}} & \fb{1}{\vb{RXU}} & \fb{1}{\vb{TXO}} & \bitbox{1}[bgcolor=gray!25]{}
+\end{regfig}
+
+\begin{fieldtable}
+  31:4 & --          & RO & 0 & Reserved. \\
+  3    & \field{RXO} & WO & 0 & Write 1 to clear \reg{RISR}.\field{RXO}. \\
+  2    & \field{RXU} & WO & 0 & Write 1 to clear \reg{RISR}.\field{RXU}. \\
+  1    & \field{TXO} & WO & 0 & Write 1 to clear \reg{RISR}.\field{TXO}. \\
+  0    & --          & RO & 0 & Reserved (\field{TXE} is a level interrupt). \\
+\end{fieldtable}
+
+% ---------------------------------------------------------------------------
+\section{DR -- Data Register (\hex{2C})}
+\label{reg:dr}
+
+\begin{regfig}
+  \rsvd{16} & \fb{16}{DATA}
+\end{regfig}
+
+\begin{fieldtable}
+  31:16 & --           & RO & 0 & Reserved. \\
+  15:0  & \field{DATA} & RW & 0 & Write: push into the TX FIFO (bits $[N-1:0]$
+                                  are transmitted). Read: pop from the RX FIFO,
+                                  right-aligned and zero-extended; returns 0 and
+                                  sets \field{RXU} if the FIFO is empty. \\
+\end{fieldtable}

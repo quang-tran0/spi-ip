@@ -1,0 +1,26 @@
+# Vendor reference databooks in the project root (proprietary, do not commit)
+/*.pdf
+
+# OS / editor junk
+Thumbs.db
+desktop.ini
+.DS_Store
+*~
+*.swp
+
+# LaTeX spec build output (doc/spec/build.ps1); the final
+# doc/spec/specification.pdf is committed on purpose
+doc/spec/build/
+*.aux
+*.bbl
+*.blg
+*.fdb_latexmk
+*.fls
+*.lof
+*.log
+*.lot
+*.out
+*.synctex.gz
+*.toc
+
+.vscode

@@ -1,0 +1,43 @@
+% =============================================================================
+%  Polling full-duplex transfer of N frames
+% =============================================================================
+\begin{tikzpicture}[>={Latex[length=2mm]}, thick, font=\small,
+    pbox/.style={draw, fill=blue!6, rounded corners=2pt, minimum width=4.2cm,
+                 minimum height=0.8cm, align=center},
+    term/.style={draw, fill=gray!15, rounded corners=0.4cm, minimum width=2.4cm,
+                 minimum height=0.8cm},
+    dec/.style={draw, fill=orange!12, diamond, aspect=2.2, inner sep=1pt,
+                align=center, font=\scriptsize},
+    lbl/.style={font=\scriptsize}]
+
+  \node[term] (start) at (0,0)     {Start};
+  \node[pbox] (dis)   at (0,-1.2)  {\reg{ENABLE} $\leftarrow$ 0};
+  \node[pbox] (cfg)   at (0,-2.4)  {Configure \reg{CTRL}, \reg{BAUD}, \reg{SS}};
+  \node[pbox] (pre)   at (0,-3.6)  {Pre-fill \reg{DR} (up to \texttt{FIFO\_DEPTH})};
+  \node[pbox] (en)    at (0,-4.8)  {\reg{ENABLE} $\leftarrow$ 1};
+  \coordinate (loop)  at (0,-5.7);
+  \node[dec]  (rfne)  at (0,-6.9)  {RFNE = 1?};
+  \node[pbox] (rd)    at (0,-8.4)  {Read \reg{DR}};
+  \node[dec]  (all)   at (0,-9.9)  {N frames\\received?};
+  \node[pbox] (busy)  at (0,-11.4) {Wait \reg{STATUS}.BUSY = 0};
+  \node[term] (stop)  at (0,-12.6) {End};
+
+  \node[dec]  (txq)   at (5.0,-6.9) {frames left\\and TFNF = 1?};
+  \node[pbox, minimum width=2.6cm] (wr) at (5.0,-8.4) {Write \reg{DR}};
+
+  \draw[->] (start) -- (dis);
+  \draw[->] (dis)   -- (cfg);
+  \draw[->] (cfg)   -- (pre);
+  \draw[->] (pre)   -- (en);
+  \draw[->] (en)    -- (rfne);
+  \draw[->] (rfne)  -- node[right, lbl] {yes} (rd);
+  \draw[->] (rd)    -- (all);
+  \draw[->] (all)   -- node[right, lbl] {yes} (busy);
+  \draw[->] (busy)  -- (stop);
+
+  \draw[->] (rfne)  -- node[above, lbl] {no} (txq);
+  \draw[->] (txq)   -- node[right, lbl] {yes} (wr);
+  \draw[->] (txq.east) node[above right, lbl] {no} -- (7.6,-6.9) |- (loop);
+  \draw     (wr.east)  -- (7.6,-8.4) -- (7.6,-6.9);   % joins the same return line
+  \draw[->] (all.west) node[above left, lbl] {no} -- ++(-1.6,0) |- (loop);
+\end{tikzpicture}

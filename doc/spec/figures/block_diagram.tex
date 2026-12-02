@@ -1,0 +1,62 @@
+% =============================================================================
+%  SPI IP - top-level block diagram (TikZ)
+%  Usage: \input{figures/block_diagram} inside a figure environment.
+% =============================================================================
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+    blk/.style  = {draw, thick, rounded corners=2pt, fill=blue!6,
+                   minimum width=2.6cm, minimum height=1.2cm,
+                   align=center, font=\small},
+    fifo/.style = {blk, fill=orange!12},
+    bus/.style  = {-{Latex[length=2mm]}, thick},
+    bbus/.style = {{Latex[length=2mm]}-{Latex[length=2mm]}, thick},
+    sigl/.style = {font=\scriptsize\ttfamily, align=center},
+    lbl/.style  = {font=\scriptsize, align=center},
+  ]
+
+  % ------------------------------------------------------------- blocks ---
+  \node[blk, minimum height=4.2cm] (apb)  at (0,0)      {APB\\Slave\\Interface};
+  \node[blk, minimum height=4.2cm] (regs) at (4.2,0)    {Register\\File};
+  \node[fifo] (txf)  at (8.4,1.4)    {TX FIFO};
+  \node[fifo] (rxf)  at (8.4,-1.4)   {RX FIFO};
+  \node[blk]  (clk)  at (12.6,3.4)   {SCLK\\Generator};
+  \node[blk, minimum height=3.6cm] (sh) at (12.6,-0.2) {Shift\\Engine};
+  \node[blk]  (irq)  at (4.2,-3.4) {Interrupt\\Logic};
+
+  % ------------------------------------------------------ IP boundary ---
+  \node[draw, dashed, thick, gray, rounded corners=4pt, inner sep=0.45cm,
+        fit=(apb)(regs)(txf)(rxf)(clk)(sh)(irq),
+        label={[anchor=north west, font=\small, gray]north west:SPI IP}] (top) {};
+
+  % -------------------------------------------------- APB side signals ---
+  \draw[bbus] (-3.4,0) -- node[pos=0.35, above, lbl, font=\small] {APB bus} (apb.west);
+
+  % ------------------------------------------------- internal datapath ---
+  \draw[bbus] (apb.east) -- node[above, lbl] {reg\\wr / rd} (regs.west);
+
+  \draw[bus] (regs.east |- txf) -- node[above, lbl] {DR write} (txf.west);
+  \draw[bus] (rxf.west) -- node[above, lbl] {DR read} (regs.east |- rxf);
+
+  \draw[bus] (txf.east) -- node[above, lbl] {tx data} (sh.west |- txf);
+  \draw[bus] (sh.west |- rxf) -- node[above, lbl] {rx data} (rxf.east);
+
+  % configuration to SCLK generator
+  \draw[bus] (regs.north) |- node[pos=0.75, above, lbl] {BAUD, CPOL, CPHA} (clk.west);
+  \draw[bus] (clk.south) -- node[right, lbl] {sclk edge\\strobes} (sh.north);
+
+  % control / status between register file and shift engine
+  \draw[bbus] (regs.east |- 0,-1.85) -- ++(0.5,0) |- (12.6,-2.6)
+              node[pos=0.75, below, lbl] {CTRL, SS / busy, FIFO levels} -- (sh.south);
+
+  % interrupts
+  \draw[bus] (regs.south) -- node[right, lbl] {ISR \& IMR} (irq.north);
+
+  % ---------------------------------------------------------- SPI pins ---
+  \draw[bus] (sh.east |- 0,1.0)  -- (16.4,1.0)  node[right, sigl] {sclk\_o};
+  \draw[bus] (sh.east |- 0,0.2)  -- (16.4,0.2)  node[right, sigl] {mosi\_o};
+  \draw[bus] (16.4,-0.6) node[right, sigl] {miso\_i} -- (sh.east |- 0,-0.6);
+  \draw[bus] (sh.east |- 0,-1.4) -- (16.4,-1.4) node[right, sigl] {ss\_n\_o[\texttt{NUM\_SS}-1:0]};
+  \draw[bus] (irq.east) -- (16.4,-3.4) node[right, sigl] {intr\_o};
+
+\end{tikzpicture}%
+}
